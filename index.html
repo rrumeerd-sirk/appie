@@ -287,7 +287,13 @@ document.getElementById("btn-search").addEventListener("click", async () => {
   const list = document.getElementById("search-results");
   list.innerHTML = "loading…";
   try {
-    const data = await runGraphQL("SearchProducts", { input: { query: q, size: 20 } });
+    // SearchProductsInput's real field list isn't fully confirmed from
+    // static analysis — "size" was a guess the live API rejected
+    // (VALIDATION_INVALID_TYPE_VARIABLE: unknown field). "query" alone is
+    // untested but is the most likely required field given the error only
+    // flagged "size". If this errors too, the debug log will show the exact
+    // rejected field/message again — tell me and I'll adjust further.
+    const data = await runGraphQL("SearchProducts", { input: { query: q } });
     const products = data?.searchProducts?.products || [];
     list.innerHTML = "";
     for (const p of products) {
