@@ -24,16 +24,15 @@
 </header>
 
 <p class="warn">
-  <strong>No backend — this file calls <code>api.ah.nl</code> directly from your
-  browser.</strong> That almost certainly won't work when opened as a plain
-  <code>file://</code> page or from a random origin: browsers block
-  cross-origin requests (CORS) unless the server explicitly allows your
-  origin, and there's no evidence <code>api.ah.nl</code> does for arbitrary
-  web pages (the real app is native, not a browser client, so it never hits
-  this wall). If requests fail with a CORS/network error in the console,
-  that's expected — see the note at the bottom of this file for options.
-  Reverse-engineered for personal/interoperability use; not affiliated with
-  or endorsed by Albert Heijn.
+  <strong>No backend — this file calls <code>api.ah.nl</code> through a
+  public third-party CORS proxy (<code>corsproxy.io</code>)</strong> by
+  default, since <code>api.ah.nl</code> itself sends no CORS headers (the
+  real app is native and never hits this wall). That's fine for the guest
+  flow below — no personal token/account data is involved — but if you ever
+  wire up a real access token, switch to your own <code>cors-proxy-worker.js</code>
+  (see <code>PROXY_BASE</code> near the top of the script) instead, so a
+  third party never sees it. Reverse-engineered for personal/
+  interoperability use; not affiliated with or endorsed by Albert Heijn.
 </p>
 
 <main>
@@ -107,9 +106,33 @@
 //    the HTML above for how to capture one from your own device/account).
 // ============================================================================
 
-const BASE = "https://api.ah.nl";
-const GRAPHQL_URL = `${BASE}/graphql`;
-const ANONYMOUS_TOKEN_URL = `${BASE}/mobile-auth/v1/auth/token/anonymous`;
+// api.ah.nl has no CORS headers at all, so calling it directly from a
+// browser (e.g. this page hosted on GitHub Pages) fails with "Failed to
+// fetch" before your JS ever sees a status code — the browser blocks it.
+//
+// Two ways to route around that — pick ONE:
+//  - PROXY_BASE: your own deployed cors-proxy-worker.js (Cloudflare Worker).
+//    Nothing leaves your own infrastructure. Needed if you ever wire up a
+//    real (non-guest) access token, since a public proxy would see it.
+//  - PUBLIC_CORS_PROXY: a public, third-party proxy. Fine for guest-only use
+//    (no personal token/account data involved — just anonymous product
+//    browsing), but anything you send through it is visible to whoever runs
+//    that proxy. Don't use this once you add real-login support.
+//
+// If PROXY_BASE is set, it wins over PUBLIC_CORS_PROXY.
+const PROXY_BASE = ""; // e.g. "https://appie-proxy.yourname.workers.dev"
+const PUBLIC_CORS_PROXY = "https://corsproxy.io/?url="; // set to "" to disable
+const AH_BASE = "https://api.ah.nl";
+
+function proxiedUrl(path) {
+  const target = AH_BASE + path;
+  if (PROXY_BASE) return PROXY_BASE + path;
+  if (PUBLIC_CORS_PROXY) return PUBLIC_CORS_PROXY + encodeURIComponent(target);
+  return target;
+}
+
+const GRAPHQL_URL = proxiedUrl("/graphql");
+const ANONYMOUS_TOKEN_URL = proxiedUrl("/mobile-auth/v1/auth/token/anonymous");
 const CLIENT_ID = "appie-android";
 const TOKEN_STORAGE_KEY = "appie-web.accessToken";
 
@@ -236,19 +259,15 @@ refreshStatus();
 </script>
 
 <!--
-If requests above fail in the browser console with a CORS error:
-api.ah.nl is almost certainly not configured to answer preflight requests
-for arbitrary web origins (the real client is a native app, which never
-hits CORS at all). Options, roughly in order of how much you'd want to
-trust them:
-  1. Run this through a server-side proxy you control (the earlier
-     appie-web.zip scaffold does exactly that) — the clean fix.
-  2. Serve this file from a small static server with a dev-only CORS
-     proxy in front of it, so requests go through your own origin.
-  3. A browser extension that disables CORS, for local testing only —
-     never use that profile for normal browsing, and this still won't
-     help anyone you hand the file to, since the restriction lives in
-     their browser, not yours.
+This defaults to routing through corsproxy.io (PUBLIC_CORS_PROXY above),
+a public third-party proxy — fine for guest-only use, but if requests still
+fail with "Failed to fetch" it may be that proxy rate-limiting or rejecting
+the POST, not api.ah.nl itself; try again shortly, or swap in a different
+public proxy's URL-wrapping pattern there. If you ever add a real (non-guest)
+access token, switch PROXY_BASE to your own deployed cors-proxy-worker.js
+(shipped alongside this file, free on Cloudflare Workers) instead, so a
+third party never sees that token. The Node/Express appie-web.zip scaffold
+is the alternative if you'd rather run your own backend instead of either.
 -->
 </body>
 </html>
