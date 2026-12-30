@@ -79,6 +79,18 @@
     <button id="btn-orders">Fetch orders</button>
     <pre id="orders-output"></pre>
   </section>
+
+  <section id="debug">
+    <h2>Debug log</h2>
+    <p style="font-size:.85rem;color:#555">
+      Every request this page makes is logged here, including the exact
+      URL, response status, and full error details — so you can diagnose
+      without devtools. Tap "Copy log" and paste it back to me.
+    </p>
+    <button id="btn-copy-log">Copy log</button>
+    <button id="btn-clear-log">Clear</button>
+    <pre id="debug-output">(no requests yet)</pre>
+  </section>
 </main>
 
 <script>
@@ -157,24 +169,73 @@ function setToken(t) {
   try { t ? localStorage.setItem(TOKEN_STORAGE_KEY, t) : localStorage.removeItem(TOKEN_STORAGE_KEY); } catch {}
 }
 
+// ---------------------------------------------------------------------------
+// On-page debug log — for diagnosing on a device without devtools (e.g.
+// mobile). Logs every request's URL, timing, status, and full error detail.
+// Never logs a full token — only its first/last few characters.
+// ---------------------------------------------------------------------------
+const debugLines = [];
+function maskToken(t) {
+  if (!t) return "(none)";
+  if (t.length <= 12) return "***";
+  return `${t.slice(0, 6)}…${t.slice(-4)} (len ${t.length})`;
+}
+function debugLog(line) {
+  const ts = new Date().toISOString().split("T")[1].replace("Z", "");
+  debugLines.push(`[${ts}] ${line}`);
+  const el = document.getElementById("debug-output");
+  if (el) el.textContent = debugLines.join("\n");
+  console.log(line);
+}
+window.addEventListener("error", (e) => {
+  debugLog(`window error: ${e.message} @ ${e.filename}:${e.lineno}`);
+});
+window.addEventListener("unhandledrejection", (e) => {
+  debugLog(`unhandled rejection: ${e.reason?.message || e.reason}`);
+});
+
+async function loggedFetch(label, url, opts) {
+  debugLog(`${label} -> ${opts?.method || "GET"} ${url}`);
+  const started = performance.now();
+  try {
+    const res = await fetch(url, opts);
+    const ms = Math.round(performance.now() - started);
+    debugLog(`${label} <- status ${res.status} ${res.statusText || ""} (${ms}ms) type=${res.type}`);
+    return res;
+  } catch (err) {
+    const ms = Math.round(performance.now() - started);
+    // "Failed to fetch" / TypeError here means the browser/network rejected
+    // the request before any response came back — CORS block, extension/
+    // ad-blocker block, DNS failure, or offline. The message itself rarely
+    // says which; cross-check against the Network-tab guidance in the page
+    // banner, or try the same URL in a new tab to see if it's reachable at
+    // all (a GET will still show you *something*, even a CORS error page).
+    debugLog(`${label} !! ${err.name}: ${err.message} (after ${ms}ms) — browser/network rejected the request before getting a response (CORS block, extension block, DNS, or offline)`);
+    throw err;
+  }
+}
+
 async function getAnonymousToken() {
-  const res = await fetch(ANONYMOUS_TOKEN_URL, {
+  const res = await loggedFetch("anonymous-token", ANONYMOUS_TOKEN_URL, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ clientId: CLIENT_ID, isAnonymous: true }),
   });
   const text = await res.text();
   if (!res.ok) {
+    debugLog(`anonymous-token body: ${text.slice(0, 500)}`);
     throw new Error(`Anonymous token request failed (${res.status}). Body shape is inferred, not confirmed — check the response:\n${text}`);
   }
   const json = JSON.parse(text);
-  return json.accessToken ?? json.access_token ?? null;
+  const token = json.accessToken ?? json.access_token ?? null;
+  debugLog(`anonymous-token parsed token: ${maskToken(token)}`);
+  return token;
 }
 
 async function runGraphQL(operationName, variables = {}) {
   const token = getToken();
   if (!token) throw new Error("Not authenticated. Continue as guest or paste a token first.");
-  const res = await fetch(GRAPHQL_URL, {
+  const res = await loggedFetch(`graphql:${operationName}`, GRAPHQL_URL, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -182,8 +243,12 @@ async function runGraphQL(operationName, variables = {}) {
     },
     body: JSON.stringify({ query: GRAPHQL_OPS[operationName], variables, operationName }),
   });
-  const json = await res.json().catch(() => null);
+  const json = await res.json().catch((e) => {
+    debugLog(`graphql:${operationName} — response wasn't valid JSON: ${e.message}`);
+    return null;
+  });
   if (!res.ok || json?.errors) {
+    debugLog(`graphql:${operationName} errors: ${JSON.stringify(json?.errors ?? json).slice(0, 800)}`);
     throw new Error(`GraphQL request failed (${res.status}): ${JSON.stringify(json?.errors ?? json)}`);
   }
   return json.data;
@@ -255,6 +320,31 @@ document.getElementById("btn-orders").addEventListener("click", async () => {
   catch (e) { out.textContent = "error: " + e.message; }
 });
 
+document.getElementById("btn-copy-log").addEventListener("click", async () => {
+  const text = debugLines.join("\n") || "(no requests yet)";
+  try {
+    await navigator.clipboard.writeText(text);
+    alert("Log copied — paste it back.");
+  } catch {
+    // clipboard API can be unavailable (older browsers, non-HTTPS); fall
+    // back to selecting the text so it can still be copied manually.
+    const pre = document.getElementById("debug-output");
+    const range = document.createRange();
+    range.selectNodeContents(pre);
+    const sel = window.getSelection();
+    sel.removeAllRanges();
+    sel.addRange(range);
+    alert("Couldn't auto-copy — log text is now selected, copy it manually.");
+  }
+});
+document.getElementById("btn-clear-log").addEventListener("click", () => {
+  debugLines.length = 0;
+  document.getElementById("debug-output").textContent = "(no requests yet)";
+});
+
+debugLog(`config: PROXY_BASE=${PROXY_BASE || "(none)"} PUBLIC_CORS_PROXY=${PUBLIC_CORS_PROXY || "(none)"}`);
+debugLog(`config: ANONYMOUS_TOKEN_URL=${ANONYMOUS_TOKEN_URL}`);
+debugLog(`config: user-agent=${navigator.userAgent}`);
 refreshStatus();
 </script>
 
