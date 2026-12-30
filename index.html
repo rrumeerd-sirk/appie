@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>appie-web (unofficial, single-file)</title>
+<style>
+  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0a8a3c; padding-bottom: .5rem; }
+  .tag { font-size: .7rem; background: #fde8e8; color: #a11; padding: .15rem .4rem; border-radius: 4px; vertical-align: middle; }
+  section { margin: 1.5rem 0; padding: 1rem; border: 1px solid #ddd; border-radius: 8px; }
+  button { background: #0a8a3c; color: white; border: none; padding: .5rem 1rem; border-radius: 6px; cursor: pointer; }
+  button:hover { background: #086b2e; }
+  input { padding: .4rem; border: 1px solid #ccc; border-radius: 4px; margin-right: .5rem; }
+  pre { background: #f6f6f6; padding: .75rem; border-radius: 6px; overflow-x: auto; max-height: 300px; white-space: pre-wrap; word-break: break-word; }
+  .warn { background: #fff8e1; border: 1px solid #e6c200; padding: .75rem; border-radius: 6px; font-size: .9rem; }
+  code { background: #eee; padding: 0 .25rem; border-radius: 3px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>appie-web <span class="tag">unofficial, single-file</span></h1>
+  <div id="auth-status">checking session…</div>
+</header>
+
+<p class="warn">
+  <strong>No backend — this file calls <code>api.ah.nl</code> directly from your
+  browser.</strong> That almost certainly won't work when opened as a plain
+  <code>file://</code> page or from a random origin: browsers block
+  cross-origin requests (CORS) unless the server explicitly allows your
+  origin, and there's no evidence <code>api.ah.nl</code> does for arbitrary
+  web pages (the real app is native, not a browser client, so it never hits
+  this wall). If requests fail with a CORS/network error in the console,
+  that's expected — see the note at the bottom of this file for options.
+  Reverse-engineered for personal/interoperability use; not affiliated with
+  or endorsed by Albert Heijn.
+</p>
+
+<main>
+  <section id="auth">
+    <h2>1. Authenticate</h2>
+    <button id="btn-anonymous">Continue as guest (confirmed endpoint)</button>
+    <details>
+      <summary>Use my real AH account (paste access token)</summary>
+      <p>
+        The real login-exchange endpoint wasn't recoverable from static
+        analysis alone. Capture a <code>Authorization: Bearer &lt;token&gt;</code>
+        from your own phone/account with a local HTTP debugging proxy
+        (mitmproxy / HTTP Toolkit) while using the official app once, then
+        paste it below.
+      </p>
+      <input id="token-input" type="text" placeholder="access token" style="width:100%" />
+      <button id="btn-token">Use this token</button>
+    </details>
+    <button id="btn-logout">Log out</button>
+  </section>
+
+  <section id="search">
+    <h2>2. Product search</h2>
+    <input id="search-input" type="text" placeholder="e.g. melk" />
+    <button id="btn-search">Search</button>
+    <ul id="search-results"></ul>
+  </section>
+
+  <section id="member">
+    <h2>3. Member profile</h2>
+    <button id="btn-member">Fetch profile</button>
+    <pre id="member-output"></pre>
+  </section>
+
+  <section id="basket">
+    <h2>4. Shopping list / basket</h2>
+    <button id="btn-basket">Fetch basket</button>
+    <button id="btn-basket-clear">Clear basket</button>
+    <pre id="basket-output"></pre>
+  </section>
+
+  <section id="orders">
+    <h2>5. Orders</h2>
+    <button id="btn-orders">Fetch orders</button>
+    <pre id="orders-output"></pre>
+  </section>
+</main>
+
+<script>
+// ============================================================================
+// appie-web — single-file, client-only build
+//
+// Reverse-engineered from the Albert Heijn Android app (v9.51.0 APKM bundle)
+// by static string analysis. Every GraphQL document below is a verbatim
+// constant extracted from the app's Dart AOT snapshot (libapp.so), not
+// invented. See appie-requests.txt (delivered separately) for the full
+// inventory of 197 operations this was drawn from.
+//
+// CONFIDENCE LEVELS:
+//  - GRAPHQL_URL + the operation documents: OBSERVED (literal strings in the
+//    shipped binary).
+//  - ANONYMOUS_TOKEN_URL: OBSERVED (exact path string found in the app).
+//    Its request BODY shape is INFERRED from a Kotlin data class toString()
+//    (`CreateAnonymousMemberTokenRequest(clientId=..., isAnonymous=...)`),
+//    not from decompiled source — if it 400/401s, open devtools, check the
+//    response body, and adjust getAnonymousToken() below.
+//  - Real login (SsoCodeRequest -> login.ah.nl -> ExchangeSsoCodeRequest ->
+//    OAuth2Token): the base path (/mobile-auth/) and class names were
+//    recoverable, but not the exact sub-path/payload. Rather than ship a
+//    guessed endpoint, this uses a "paste your own token" flow instead (see
+//    the HTML above for how to capture one from your own device/account).
+// ============================================================================
+
+const BASE = "https://api.ah.nl";
+const GRAPHQL_URL = `${BASE}/graphql`;
+const ANONYMOUS_TOKEN_URL = `${BASE}/mobile-auth/v1/auth/token/anonymous`;
+const CLIENT_ID = "appie-android";
+const TOKEN_STORAGE_KEY = "appie-web.accessToken";
+
+const GRAPHQL_OPS = {
+  SearchProducts: `query SearchProducts($input: SearchProductsInput!) { searchProducts(input: $input) { facets { facets { __typename ...SearchFacetFragment } quickFilters { __typename ...SearchFacetFragment } } products { __typename ...ProductCoreFragment ...ProductBrandFragment ...ProductAvailabilityFragment ...ProductIconsFragment ...ProductAnalyticsFragment ...ProductPriceFragment ...ProductBonusFragment ...ProductVariantsFragment ...ProductNutritionFragment ...ProductSponsoringFragment ...ProductShopRoutingFragment ...ProductTaxonomyIdsFragment ...ProductVirtualBundleFragment } searchId sponsoring { auctionId } totalFound sortOptions { name value } } }  fragment SearchFacetFragment on SearchFacetPayload { label name options { matches name selected value image { url height width } } type }  fragment ProductImageRenditionFragment on ProductImageRendition { height url width }  fragment ProductCoreFragment on Product { ageCheck id imagePack(angles: [HERO,ANGLE_2D1]) { medium { __typename ...ProductImageRenditionFragment } } isMedicalDevice isMedicine salesUnitSize shopType title }  fragment ProductBrandFragment on Product { brand }  fragment ProductAvailabilityFragment on Product { availability { availabilityLabel maxUnits online { status } } }  fragment ProductIconsFragment on Product { icons }  fragment ProductAnalyticsFragment on Product { category }  fragment ProductPriceFragment on Product { listPrice { amount } priceV2 { bonusBoxActivatable now { amount } was { amount } } }  fragment ProductBonusFragment on Product { priceV2 { discount { availability { description endDate startDate } description multipleItemPromotion productCount segmentType segmentId tieredOffer } promotionLabel { tiers { actualCount amount count description freeCount mechanism percentage price unit } type } } }  fragment ProductVariantsFragment on Product { variant { label type } variants { product { id salesUnitSize } } }  fragment ProductNutritionFragment on Product { nutritionalInfo { amount type unit } }  fragment ProductSponsoringFragment on Product { isSponsored }  fragment ProductShopRoutingFragment on Product { externalShop { url type } }  fragment ProductTaxonomyIdsFragment on Product { taxonomies { id } }  fragment ProductVirtualBundleFragment on Product { virtualBundleProducts { quantity } }`,
+
+  GetMember: `query GetMember { member { __typename ...MemberData } }  fragment LoyaltyCards on Member { cards { bonus airmiles gall } }  fragment AddressData on MemberAddress { city countryCode houseNumber houseNumberExtra postalCode street }  fragment PersonalDetails on Member { address { __typename ...AddressData } dateOfBirth emailAddress gender name { first last } phoneNumber familySize }  fragment Analytics on Member { analytics { digimon firebase batch sitespect } }  fragment CompanyDetails on Member { company { id name addressInvoice { __typename ...AddressData } customOffersAllowed businessActivities { businessActivityId isMainBusinessActivity } } }  fragment MemberData on Member { __typename id isB2B ...LoyaltyCards ...PersonalDetails ...Analytics ...CompanyDetails contactSubscriptions memberships customerProfileAudiences }`,
+
+  FetchMyListBasket: `query FetchMyListBasket($input: BasketInput) { basket(input: $input) { __typename ...MyListStoreBasket } }  fragment MyListBasketNoteFragment on BasketNote { description isStrikethrough originCode position quantity searchTerm }  fragment MyListBasketProductFragment on Product { availability { availabilityLabel maxUnits online { status } } category hqId id imagePack(angles: [HERO,ANGLE_2D1]) { medium { height url width } } listPrice { amount } priceV2(states: [ACTIVATED,ASSIGNED,NONE,REDEEMABLE]) { discount { availability { description endDate startDate } description productCount segmentId segmentType tieredOffer redemptionCount } now { amount } was { amount } promotionLabel { tiers { mechanism description amount count freeCount actualCount price percentage unit } type } } properties { code values } salesUnitSize shopType title virtualBundleProducts { quantity } externalShop { type } }  fragment BasketItemProductFragment on BasketItemProduct { isStrikethrough originCode position taxonomyPosition productInfo { __typename ...MyListBasketProductFragment } quantity }  fragment MyListStoreBasket on Basket { id notes { __typename ...MyListBasketNoteFragment } itemsInList { __typename ...BasketItemProductFragment } externalItems { __typename ...BasketItemProductFragment } summary { orderId } }`,
+
+  UpdateBasketItems: `mutation UpdateBasketItems($items: [BasketMutation!]!, $sorting: BasketInput) { basketItemsUpdate(items: $items, input: $sorting) { status } }`,
+
+  ClearBasketItems: `mutation ClearBasketItems($basketId: String!, $input: BasketInput) { basketDeleteV2(id: $basketId, input: $input) { status } }`,
+
+  VoordeelshopOrdersOverview: `query VoordeelshopOrdersOverview { orderExpandFulfillments { __typename ...VoordeelshopOrderFragment } }  fragment VoordeelshopMoneyFragment on Money { amount }  fragment VoordeelshopOrderLineDataFragment on ExpandOrderLine { productId productTitle quantity price { price { __typename ...VoordeelshopMoneyFragment } priceAfterDiscount { __typename ...VoordeelshopMoneyFragment } } supplierUrl tracking { tracking { link } } resendable }  fragment VoordeelshopAddressDataFragment on ExpandOrderAddress { street houseNumber houseNumberExtra postalCode city countryCode email }  fragment VoordeelshopOrderFragment on ExpandOrder { orderId externalOrderId date orderLines { __typename ...VoordeelshopOrderLineDataFragment } shippingAddress { __typename ...VoordeelshopAddressDataFragment } }`,
+};
+
+function getToken() {
+  try { return localStorage.getItem(TOKEN_STORAGE_KEY); } catch { return null; }
+}
+function setToken(t) {
+  try { t ? localStorage.setItem(TOKEN_STORAGE_KEY, t) : localStorage.removeItem(TOKEN_STORAGE_KEY); } catch {}
+}
+
+async function getAnonymousToken() {
+  const res = await fetch(ANONYMOUS_TOKEN_URL, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ clientId: CLIENT_ID, isAnonymous: true }),
+  });
+  const text = await res.text();
+  if (!res.ok) {
+    throw new Error(`Anonymous token request failed (${res.status}). Body shape is inferred, not confirmed — check the response:\n${text}`);
+  }
+  const json = JSON.parse(text);
+  return json.accessToken ?? json.access_token ?? null;
+}
+
+async function runGraphQL(operationName, variables = {}) {
+  const token = getToken();
+  if (!token) throw new Error("Not authenticated. Continue as guest or paste a token first.");
+  const res = await fetch(GRAPHQL_URL, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
+    body: JSON.stringify({ query: GRAPHQL_OPS[operationName], variables, operationName }),
+  });
+  const json = await res.json().catch(() => null);
+  if (!res.ok || json?.errors) {
+    throw new Error(`GraphQL request failed (${res.status}): ${JSON.stringify(json?.errors ?? json)}`);
+  }
+  return json.data;
+}
+
+function refreshStatus() {
+  document.getElementById("auth-status").textContent = getToken() ? "authenticated" : "not authenticated";
+}
+
+document.getElementById("btn-anonymous").addEventListener("click", async () => {
+  try {
+    setToken(await getAnonymousToken());
+    refreshStatus();
+  } catch (e) { alert(e.message); }
+});
+
+document.getElementById("btn-token").addEventListener("click", () => {
+  const t = document.getElementById("token-input").value.trim();
+  if (!t) return alert("Paste a token first.");
+  setToken(t);
+  refreshStatus();
+});
+
+document.getElementById("btn-logout").addEventListener("click", () => {
+  setToken(null);
+  refreshStatus();
+});
+
+document.getElementById("btn-search").addEventListener("click", async () => {
+  const q = document.getElementById("search-input").value;
+  const list = document.getElementById("search-results");
+  list.innerHTML = "loading…";
+  try {
+    const data = await runGraphQL("SearchProducts", { input: { query: q, size: 20 } });
+    const products = data?.searchProducts?.products || [];
+    list.innerHTML = "";
+    for (const p of products) {
+      const li = document.createElement("li");
+      li.textContent = `${p.title} — ${p.salesUnitSize || ""}`;
+      list.appendChild(li);
+    }
+    if (!products.length) list.textContent = "no results";
+  } catch (e) { list.textContent = "error: " + e.message; }
+});
+
+document.getElementById("btn-member").addEventListener("click", async () => {
+  const out = document.getElementById("member-output");
+  try { out.textContent = JSON.stringify(await runGraphQL("GetMember"), null, 2); }
+  catch (e) { out.textContent = "error: " + e.message; }
+});
+
+document.getElementById("btn-basket").addEventListener("click", async () => {
+  const out = document.getElementById("basket-output");
+  try { out.textContent = JSON.stringify(await runGraphQL("FetchMyListBasket", { input: null }), null, 2); }
+  catch (e) { out.textContent = "error: " + e.message; }
+});
+
+document.getElementById("btn-basket-clear").addEventListener("click", async () => {
+  const out = document.getElementById("basket-output");
+  const basketId = prompt("basketId to clear (from the fetched basket's `id` field):");
+  if (!basketId) return;
+  try { out.textContent = JSON.stringify(await runGraphQL("ClearBasketItems", { basketId, input: null }), null, 2); }
+  catch (e) { out.textContent = "error: " + e.message; }
+});
+
+document.getElementById("btn-orders").addEventListener("click", async () => {
+  const out = document.getElementById("orders-output");
+  try { out.textContent = JSON.stringify(await runGraphQL("VoordeelshopOrdersOverview"), null, 2); }
+  catch (e) { out.textContent = "error: " + e.message; }
+});
+
+refreshStatus();
+</script>
+
+<!--
+If requests above fail in the browser console with a CORS error:
+api.ah.nl is almost certainly not configured to answer preflight requests
+for arbitrary web origins (the real client is a native app, which never
+hits CORS at all). Options, roughly in order of how much you'd want to
+trust them:
+  1. Run this through a server-side proxy you control (the earlier
+     appie-web.zip scaffold does exactly that) — the clean fix.
+  2. Serve this file from a small static server with a dev-only CORS
+     proxy in front of it, so requests go through your own origin.
+  3. A browser extension that disables CORS, for local testing only —
+     never use that profile for normal browsing, and this still won't
+     help anyone you hand the file to, since the restriction lives in
+     their browser, not yours.
+-->
+</body>
+</html>
