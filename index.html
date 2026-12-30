@@ -24,15 +24,14 @@
 </header>
 
 <p class="warn">
-  <strong>No backend — this file calls <code>api.ah.nl</code> through a
-  public third-party CORS proxy (<code>corsproxy.io</code>)</strong> by
-  default, since <code>api.ah.nl</code> itself sends no CORS headers (the
-  real app is native and never hits this wall). That's fine for the guest
-  flow below — no personal token/account data is involved — but if you ever
-  wire up a real access token, switch to your own <code>cors-proxy-worker.js</code>
-  (see <code>PROXY_BASE</code> near the top of the script) instead, so a
-  third party never sees it. Reverse-engineered for personal/
-  interoperability use; not affiliated with or endorsed by Albert Heijn.
+  <strong>No backend — <code>api.ah.nl</code> sends no CORS headers</strong>
+  (the real app is native and never hits this wall), so a browser needs a
+  proxy in between. <code>corsproxy.io</code>, the public option this used
+  to default to, now requires a paid API key and is disabled here. Deploy
+  the included <code>cors-proxy-worker.js</code> as a free Cloudflare Worker
+  (~2 min, no account/key gate) and set <code>PROXY_BASE</code> near the top
+  of the script to its URL. Reverse-engineered for personal/interoperability
+  use; not affiliated with or endorsed by Albert Heijn.
 </p>
 
 <main>
@@ -132,8 +131,14 @@
 //    that proxy. Don't use this once you add real-login support.
 //
 // If PROXY_BASE is set, it wins over PUBLIC_CORS_PROXY.
-const PROXY_BASE = ""; // e.g. "https://appie-proxy.yourname.workers.dev"
-const PUBLIC_CORS_PROXY = "https://corsproxy.io/?url="; // set to "" to disable
+// corsproxy.io now requires a paid/signed-up API key for all requests (as of
+// this writing it returns {"error":"A valid API key is required..."} with no
+// CORS headers, which shows up as an instant "Failed to fetch" — confirmed
+// against this app on 2026-12-30). Disabled by default for that reason;
+// deploy your own cors-proxy-worker.js (free, ~2 min, see that file) and set
+// PROXY_BASE instead — it's the reliable option now.
+const PROXY_BASE = "https://floral-wood-1570.mahad8husein.workers.dev".replace(/\/$/, "");
+const PUBLIC_CORS_PROXY = ""; // last known working form: "https://corsproxy.io/?url=" — currently broken, see above
 const AH_BASE = "https://api.ah.nl";
 
 function proxiedUrl(path) {
@@ -349,15 +354,13 @@ refreshStatus();
 </script>
 
 <!--
-This defaults to routing through corsproxy.io (PUBLIC_CORS_PROXY above),
-a public third-party proxy — fine for guest-only use, but if requests still
-fail with "Failed to fetch" it may be that proxy rate-limiting or rejecting
-the POST, not api.ah.nl itself; try again shortly, or swap in a different
-public proxy's URL-wrapping pattern there. If you ever add a real (non-guest)
-access token, switch PROXY_BASE to your own deployed cors-proxy-worker.js
-(shipped alongside this file, free on Cloudflare Workers) instead, so a
-third party never sees that token. The Node/Express appie-web.zip scaffold
-is the alternative if you'd rather run your own backend instead of either.
+corsproxy.io (the default public proxy this used to try) now requires a
+paid/signed-up API key for all requests and is disabled above. Deploy
+cors-proxy-worker.js (shipped alongside this file) as a free Cloudflare
+Worker — no account/key gate, ~2 min — and set PROXY_BASE near the top of
+the <script> above to its workers.dev URL. The Node/Express appie-web.zip
+scaffold is the alternative if you'd rather run your own backend instead
+of a worker.
 -->
 </body>
 </html>
