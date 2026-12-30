@@ -23,29 +23,17 @@
   <div id="auth-status">checking session…</div>
 </header>
 
-<p class="warn">
-  <strong>No backend — <code>api.ah.nl</code> sends no CORS headers</strong>
-  (the real app is native and never hits this wall), so a browser needs a
-  proxy in between. <code>corsproxy.io</code>, the public option this used
-  to default to, now requires a paid API key and is disabled here. Deploy
-  the included <code>cors-proxy-worker.js</code> as a free Cloudflare Worker
-  (~2 min, no account/key gate) and set <code>PROXY_BASE</code> near the top
-  of the script to its URL. Reverse-engineered for personal/interoperability
-  use; not affiliated with or endorsed by Albert Heijn.
-</p>
+
 
 <main>
   <section id="auth">
     <h2>1. Authenticate</h2>
-    <button id="btn-anonymous">Continue as guest (confirmed endpoint)</button>
+    <button id="btn-anonymous">Continue as anon</button>
     <details>
-      <summary>Use my real AH account (paste access token)</summary>
+      <summary>ah token</summary>
       <p>
-        The real login-exchange endpoint wasn't recoverable from static
-        analysis alone. Capture a <code>Authorization: Bearer &lt;token&gt;</code>
-        from your own phone/account with a local HTTP debugging proxy
-        (mitmproxy / HTTP Toolkit) while using the official app once, then
-        paste it below.
+         Capture a <code>Authorization: Bearer &lt;token&gt;</code>
+        
       </p>
       <input id="token-input" type="text" placeholder="access token" style="width:100%" />
       <button id="btn-token">Use this token</button>
@@ -82,9 +70,7 @@
   <section id="debug">
     <h2>Debug log</h2>
     <p style="font-size:.85rem;color:#555">
-      Every request this page makes is logged here, including the exact
-      URL, response status, and full error details — so you can diagnose
-      without devtools. Tap "Copy log" and paste it back to me.
+      
     </p>
     <button id="btn-copy-log">Copy log</button>
     <button id="btn-clear-log">Clear</button>
