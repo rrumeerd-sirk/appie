@@ -5,75 +5,163 @@
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <title>appie-web (unofficial, single-file)</title>
 <style>
-  body { font-family: system-ui, sans-serif; max-width: 720px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
+  body { font-family: system-ui, sans-serif; max-width: 960px; margin: 2rem auto; padding: 0 1rem; color: #1a1a1a; }
   header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0a8a3c; padding-bottom: .5rem; }
   .tag { font-size: .7rem; background: #fde8e8; color: #a11; padding: .15rem .4rem; border-radius: 4px; vertical-align: middle; }
   section { margin: 1.5rem 0; padding: 1rem; border: 1px solid #ddd; border-radius: 8px; }
-  button { background: #0a8a3c; color: white; border: none; padding: .5rem 1rem; border-radius: 6px; cursor: pointer; }
+  button { background: #0a8a3c; color: white; border: none; padding: .5rem 1rem; border-radius: 6px; cursor: pointer; font-size: .85rem; }
   button:hover { background: #086b2e; }
-  input { padding: .4rem; border: 1px solid #ccc; border-radius: 4px; margin-right: .5rem; }
+  button.secondary { background: #555; }
+  button.secondary:hover { background: #333; }
+  button.danger { background: #a11; }
+  button.danger:hover { background: #800; }
+  input, select { padding: .4rem; border: 1px solid #ccc; border-radius: 4px; margin-right: .5rem; }
   pre { background: #f6f6f6; padding: .75rem; border-radius: 6px; overflow-x: auto; max-height: 300px; white-space: pre-wrap; word-break: break-word; }
   .warn { background: #fff8e1; border: 1px solid #e6c200; padding: .75rem; border-radius: 6px; font-size: .9rem; }
+  .note { background: #eef5ff; border: 1px solid #b7d4f7; padding: .6rem .75rem; border-radius: 6px; font-size: .8rem; margin: .5rem 0; }
   code { background: #eee; padding: 0 .25rem; border-radius: 3px; }
+
+  .toolbar { margin-bottom: .75rem; display: flex; flex-wrap: wrap; gap: .4rem; align-items: center; }
+
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: .8rem; list-style: none; padding: 0; margin: .75rem 0 0; }
+  .card { position: relative; border: 1px solid #ddd; border-radius: 8px; padding: .55rem; background: #fff; cursor: pointer; }
+  .card:hover { border-color: #0a8a3c; }
+  .card img { width: 100%; height: 100px; object-fit: contain; display: block; margin-bottom: .4rem; background: #fafafa; border-radius: 4px; }
+  .card .title { font-size: .82rem; font-weight: 600; line-height: 1.25; margin-bottom: .25rem; min-height: 2.1em; }
+  .card .sub { font-size: .72rem; color: #666; margin-bottom: .25rem; }
+  .card .price { font-size: .88rem; color: #0a8a3c; font-weight: 700; }
+  .card .was { text-decoration: line-through; color: #999; font-weight: 400; font-size: .75rem; margin-left: .35rem; }
+  .card .badge { display: inline-block; font-size: .62rem; background: #fde8e8; color: #a11; border-radius: 3px; padding: .05rem .35rem; margin: .2rem .2rem 0 0; }
+  .card .badge.ok { background: #e3f5e8; color: #0a6b2e; }
+  .card-actions { margin-top: .45rem; display: flex; gap: .3rem; flex-wrap: wrap; }
+  .card-actions button { font-size: .68rem; padding: .25rem .4rem; }
+
+  .info-panel { display: none; position: absolute; z-index: 10; left: 0; right: 0; top: calc(100% - 6px); margin: 0 auto; width: min(280px, 90vw); background: #fff; border: 1px solid #999; box-shadow: 0 6px 18px rgba(0,0,0,.18); border-radius: 8px; padding: .6rem .75rem; font-size: .75rem; line-height: 1.45; text-align: left; }
+  @media (hover: hover) { .card:hover .info-panel { display: block; } }
+  .card.pinned .info-panel { display: block; }
+  .info-panel dl { margin: 0; }
+  .info-panel dt { font-weight: 600; color: #444; float: left; clear: left; width: 42%; }
+  .info-panel dd { margin: 0 0 .3rem 42%; }
+  .info-panel .ip-title { font-weight: 700; margin-bottom: .3rem; font-size: .8rem; }
+
+  details.item { border: 1px solid #e4e4e4; border-radius: 6px; padding: .4rem .6rem; margin-bottom: .4rem; }
+  details.item summary { cursor: pointer; font-size: .85rem; }
 </style>
 </head>
 <body>
 <header>
-  <h1>appie-web <span class="tag"></span></h1>
+  <h1>appie-web <span class="tag">unofficial, single-file</span></h1>
   <div id="auth-status">checking session…</div>
 </header>
 
-
+<p class="warn">
+  <strong>No backend — <code>api.ah.nl</code> sends no CORS headers</strong>
+  (the real app is native and never hits this wall), so a browser needs a
+  proxy in between. Deploy the included <code>cors-proxy-worker.js</code> as
+  a free Cloudflare Worker and set <code>PROXY_BASE</code> near the top of
+  the script to its URL. Reverse-engineered for personal/interoperability
+  use; not affiliated with or endorsed by Albert Heijn. Several operations
+  below (anything marked "best-effort shape") use argument shapes guessed
+  from static analysis, not a schema dump — if one errors, the debug log
+  will show the exact rejected field so it can be fixed.
+</p>
 
 <main>
   <section id="auth">
     <h2>1. Authenticate</h2>
-    <button id="btn-anonymous">Continue as anon</button>
+    <button id="btn-anonymous">Continue as guest (confirmed endpoint)</button>
     <details>
-      <summary>ah token</summary>
+      <summary>Use my real AH account (paste access token)</summary>
       <p>
-         Capture a <code>Authorization: Bearer &lt;token&gt;</code>
-        
+        The real login-exchange endpoint wasn't recoverable from static
+        analysis alone. Capture a <code>Authorization: Bearer &lt;token&gt;</code>
+        from your own phone/account with a local HTTP debugging proxy
+        (mitmproxy / HTTP Toolkit) while using the official app once, then
+        paste it below.
       </p>
       <input id="token-input" type="text" placeholder="access token" style="width:100%" />
       <button id="btn-token">Use this token</button>
     </details>
-    <button id="btn-logout">Log out</button>
+    <button id="btn-logout" class="secondary">Log out</button>
   </section>
 
   <section id="search">
     <h2>2. Product search</h2>
-    <input id="search-input" type="text" placeholder="e.g. melk" />
-    <button id="btn-search">Search</button>
-    <ul id="search-results"></ul>
+    <div class="toolbar">
+      <input id="search-input" type="text" placeholder="e.g. melk" />
+      <button id="btn-search">Search</button>
+    </div>
+    <ul id="search-results" class="grid"></ul>
+  </section>
+
+  <section id="bonus">
+    <h2>3. This week's bonus / offers</h2>
+    <div class="toolbar">
+      <button id="btn-bonus">Load bonus categories</button>
+      <span id="bonus-period" class="sub"></span>
+    </div>
+    <ul id="bonus-results" class="grid"></ul>
+  </section>
+
+  <section id="recipes">
+    <h2>4. Recipes</h2>
+    <div class="toolbar">
+      <input id="recipe-input" type="text" placeholder="e.g. pasta" />
+      <button id="btn-recipe-search">Search recipes</button>
+    </div>
+    <ul id="recipe-results" class="grid"></ul>
+    <div id="recipe-detail"></div>
+  </section>
+
+  <section id="favorites">
+    <h2>5. Favorite lists</h2>
+    <div class="toolbar">
+      <button id="btn-favorites">Fetch my lists</button>
+      <input id="new-list-name" type="text" placeholder="new list name" />
+      <button id="btn-favorites-create" class="secondary">Create list</button>
+    </div>
+    <div id="favorites-output"></div>
   </section>
 
   <section id="member">
-    <h2>3. Member profile</h2>
+    <h2>6. Member profile</h2>
     <button id="btn-member">Fetch profile</button>
     <pre id="member-output"></pre>
   </section>
 
   <section id="basket">
-    <h2>4. Shopping list / basket</h2>
-    <button id="btn-basket">Fetch basket</button>
-    <button id="btn-basket-clear">Clear basket</button>
+    <h2>7. Shopping list / basket</h2>
+    <div class="toolbar">
+      <button id="btn-basket">Fetch basket</button>
+      <button id="btn-basket-clear" class="danger">Clear basket</button>
+    </div>
     <pre id="basket-output"></pre>
   </section>
 
   <section id="orders">
-    <h2>5. Orders</h2>
+    <h2>8. Orders</h2>
     <button id="btn-orders">Fetch orders</button>
     <pre id="orders-output"></pre>
+  </section>
+
+  <section id="stores">
+    <h2>9. Store lookup</h2>
+    <div class="toolbar">
+      <input id="store-id-input" type="text" placeholder="store id, e.g. 1" />
+      <button id="btn-store">Look up store</button>
+    </div>
+    <pre id="store-output"></pre>
   </section>
 
   <section id="debug">
     <h2>Debug log</h2>
     <p style="font-size:.85rem;color:#555">
-      
+      Every request this page makes is logged here, including the exact
+      URL, response status, and full error details — so you can diagnose
+      without devtools. Tap "Copy log" and paste it back to me.
     </p>
     <button id="btn-copy-log">Copy log</button>
-    <button id="btn-clear-log">Clear</button>
+    <button id="btn-clear-log" class="secondary">Clear</button>
     <pre id="debug-output">(no requests yet)</pre>
   </section>
 </main>
@@ -86,45 +174,32 @@
 // by static string analysis. Every GraphQL document below is a verbatim
 // constant extracted from the app's Dart AOT snapshot (libapp.so), not
 // invented. See appie-requests.txt (delivered separately) for the full
-// inventory of 197 operations this was drawn from.
+// inventory of 197 operations this was drawn from — this file now wires up
+// a larger slice of those: bonus offers, recipes, favorite lists, and store
+// lookup, on top of search/member/basket/orders.
 //
 // CONFIDENCE LEVELS:
-//  - GRAPHQL_URL + the operation documents: OBSERVED (literal strings in the
-//    shipped binary).
-//  - ANONYMOUS_TOKEN_URL: OBSERVED (exact path string found in the app).
-//    Its request BODY shape is INFERRED from a Kotlin data class toString()
-//    (`CreateAnonymousMemberTokenRequest(clientId=..., isAnonymous=...)`),
-//    not from decompiled source — if it 400/401s, open devtools, check the
-//    response body, and adjust getAnonymousToken() below.
-//  - Real login (SsoCodeRequest -> login.ah.nl -> ExchangeSsoCodeRequest ->
-//    OAuth2Token): the base path (/mobile-auth/) and class names were
-//    recoverable, but not the exact sub-path/payload. Rather than ship a
-//    guessed endpoint, this uses a "paste your own token" flow instead (see
-//    the HTML above for how to capture one from your own device/account).
+//  - Every operation DOCUMENT (the GraphQL query/mutation text itself) below
+//    is OBSERVED — copied verbatim from the binary.
+//  - The VARIABLES each call sends are a mix: some are directly implied by
+//    the operation's own argument types (query text, not guessed), others
+//    (anything commented "best-effort shape") are guesses about input-object
+//    field names, since only operation documents were recoverable, not the
+//    GraphQL schema's input-type definitions. If one 400s with a
+//    VALIDATION_INVALID_TYPE_VARIABLE-style error, the debug log shows the
+//    exact field GraphQL rejected — tell me and I'll adjust it.
+//  - ANONYMOUS_TOKEN_URL: OBSERVED path; request body shape INFERRED from a
+//    Kotlin data class toString(), not decompiled source.
+//  - Real login (SsoCodeRequest -> login.ah.nl -> OAuth2Token): endpoint not
+//    recoverable, so this uses a "paste your own token" flow instead.
 // ============================================================================
 
 // api.ah.nl has no CORS headers at all, so calling it directly from a
-// browser (e.g. this page hosted on GitHub Pages) fails with "Failed to
-// fetch" before your JS ever sees a status code — the browser blocks it.
-//
-// Two ways to route around that — pick ONE:
-//  - PROXY_BASE: your own deployed cors-proxy-worker.js (Cloudflare Worker).
-//    Nothing leaves your own infrastructure. Needed if you ever wire up a
-//    real (non-guest) access token, since a public proxy would see it.
-//  - PUBLIC_CORS_PROXY: a public, third-party proxy. Fine for guest-only use
-//    (no personal token/account data involved — just anonymous product
-//    browsing), but anything you send through it is visible to whoever runs
-//    that proxy. Don't use this once you add real-login support.
-//
-// If PROXY_BASE is set, it wins over PUBLIC_CORS_PROXY.
-// corsproxy.io now requires a paid/signed-up API key for all requests (as of
-// this writing it returns {"error":"A valid API key is required..."} with no
-// CORS headers, which shows up as an instant "Failed to fetch" — confirmed
-// against this app on 2026-12-30). Disabled by default for that reason;
-// deploy your own cors-proxy-worker.js (free, ~2 min, see that file) and set
-// PROXY_BASE instead — it's the reliable option now.
+// browser fails with "Failed to fetch" before your JS ever sees a status
+// code. Deploy cors-proxy-worker.js as your own Cloudflare Worker (free,
+// no account/key gate) and set PROXY_BASE to its URL.
 const PROXY_BASE = "https://floral-wood-1570.mahad8husein.workers.dev".replace(/\/$/, "");
-const PUBLIC_CORS_PROXY = ""; // last known working form: "https://corsproxy.io/?url=" — currently broken, see above
+const PUBLIC_CORS_PROXY = ""; // last known working form: "https://corsproxy.io/?url=" — now requires a paid API key, disabled
 const AH_BASE = "https://api.ah.nl";
 
 function proxiedUrl(path) {
@@ -139,8 +214,14 @@ const ANONYMOUS_TOKEN_URL = proxiedUrl("/mobile-auth/v1/auth/token/anonymous");
 const CLIENT_ID = "appie-android";
 const TOKEN_STORAGE_KEY = "appie-web.accessToken";
 
+// ---------------------------------------------------------------------------
+// Verbatim GraphQL operation documents (see appie-requests.txt for the full
+// 197-operation catalog this is drawn from).
+// ---------------------------------------------------------------------------
 const GRAPHQL_OPS = {
   SearchProducts: `query SearchProducts($input: SearchProductsInput!) { searchProducts(input: $input) { facets { facets { __typename ...SearchFacetFragment } quickFilters { __typename ...SearchFacetFragment } } products { __typename ...ProductCoreFragment ...ProductBrandFragment ...ProductAvailabilityFragment ...ProductIconsFragment ...ProductAnalyticsFragment ...ProductPriceFragment ...ProductBonusFragment ...ProductVariantsFragment ...ProductNutritionFragment ...ProductSponsoringFragment ...ProductShopRoutingFragment ...ProductTaxonomyIdsFragment ...ProductVirtualBundleFragment } searchId sponsoring { auctionId } totalFound sortOptions { name value } } }  fragment SearchFacetFragment on SearchFacetPayload { label name options { matches name selected value image { url height width } } type }  fragment ProductImageRenditionFragment on ProductImageRendition { height url width }  fragment ProductCoreFragment on Product { ageCheck id imagePack(angles: [HERO,ANGLE_2D1]) { medium { __typename ...ProductImageRenditionFragment } } isMedicalDevice isMedicine salesUnitSize shopType title }  fragment ProductBrandFragment on Product { brand }  fragment ProductAvailabilityFragment on Product { availability { availabilityLabel maxUnits online { status } } }  fragment ProductIconsFragment on Product { icons }  fragment ProductAnalyticsFragment on Product { category }  fragment ProductPriceFragment on Product { listPrice { amount } priceV2 { bonusBoxActivatable now { amount } was { amount } } }  fragment ProductBonusFragment on Product { priceV2 { discount { availability { description endDate startDate } description multipleItemPromotion productCount segmentType segmentId tieredOffer } promotionLabel { tiers { actualCount amount count description freeCount mechanism percentage price unit } type } } }  fragment ProductVariantsFragment on Product { variant { label type } variants { product { id salesUnitSize } } }  fragment ProductNutritionFragment on Product { nutritionalInfo { amount type unit } }  fragment ProductSponsoringFragment on Product { isSponsored }  fragment ProductShopRoutingFragment on Product { externalShop { url type } }  fragment ProductTaxonomyIdsFragment on Product { taxonomies { id } }  fragment ProductVirtualBundleFragment on Product { virtualBundleProducts { quantity } }`,
+
+  SearchProductsByIds: `query SearchProductsByIds($input: [ProductsInput!]!, $withVariants: Boolean = true ) { products(productsInput: $input) { __typename ...ProductCoreFragment ...ProductAvailabilityFragment ...ProductIconsFragment ...ProductAnalyticsFragment ...ProductPriceFragment ...ProductBonusFragment ...ProductVariantsFragment @include(if: $withVariants) ...ProductSponsoringFragment ...ProductShopRoutingFragment ...ProductTaxonomyIdsFragment ...ProductVirtualBundleFragment } }  fragment ProductImageRenditionFragment on ProductImageRendition { height url width }  fragment ProductCoreFragment on Product { ageCheck id imagePack(angles: [HERO,ANGLE_2D1]) { medium { __typename ...ProductImageRenditionFragment } } isMedicalDevice isMedicine salesUnitSize shopType title }  fragment ProductAvailabilityFragment on Product { availability { availabilityLabel maxUnits online { status } } }  fragment ProductIconsFragment on Product { icons }  fragment ProductAnalyticsFragment on Product { category }  fragment ProductPriceFragment on Product { listPrice { amount } priceV2 { bonusBoxActivatable now { amount } was { amount } } }  fragment ProductBonusFragment on Product { priceV2 { discount { availability { description endDate startDate } description multipleItemPromotion productCount segmentType segmentId tieredOffer } promotionLabel { tiers { actualCount amount count description freeCount mechanism percentage price unit } type } } }  fragment ProductVariantsFragment on Product { variant { label type } variants { product { id salesUnitSize } } }  fragment ProductSponsoringFragment on Product { isSponsored }  fragment ProductShopRoutingFragment on Product { externalShop { url type } }  fragment ProductTaxonomyIdsFragment on Product { taxonomies { id } }  fragment ProductVirtualBundleFragment on Product { virtualBundleProducts { quantity } }`,
 
   GetMember: `query GetMember { member { __typename ...MemberData } }  fragment LoyaltyCards on Member { cards { bonus airmiles gall } }  fragment AddressData on MemberAddress { city countryCode houseNumber houseNumberExtra postalCode street }  fragment PersonalDetails on Member { address { __typename ...AddressData } dateOfBirth emailAddress gender name { first last } phoneNumber familySize }  fragment Analytics on Member { analytics { digimon firebase batch sitespect } }  fragment CompanyDetails on Member { company { id name addressInvoice { __typename ...AddressData } customOffersAllowed businessActivities { businessActivityId isMainBusinessActivity } } }  fragment MemberData on Member { __typename id isB2B ...LoyaltyCards ...PersonalDetails ...Analytics ...CompanyDetails contactSubscriptions memberships customerProfileAudiences }`,
 
@@ -151,6 +232,24 @@ const GRAPHQL_OPS = {
   ClearBasketItems: `mutation ClearBasketItems($basketId: String!, $input: BasketInput) { basketDeleteV2(id: $basketId, input: $input) { status } }`,
 
   VoordeelshopOrdersOverview: `query VoordeelshopOrdersOverview { orderExpandFulfillments { __typename ...VoordeelshopOrderFragment } }  fragment VoordeelshopMoneyFragment on Money { amount }  fragment VoordeelshopOrderLineDataFragment on ExpandOrderLine { productId productTitle quantity price { price { __typename ...VoordeelshopMoneyFragment } priceAfterDiscount { __typename ...VoordeelshopMoneyFragment } } supplierUrl tracking { tracking { link } } resendable }  fragment VoordeelshopAddressDataFragment on ExpandOrderAddress { street houseNumber houseNumberExtra postalCode city countryCode email }  fragment VoordeelshopOrderFragment on ExpandOrder { orderId externalOrderId date orderLines { __typename ...VoordeelshopOrderLineDataFragment } shippingAddress { __typename ...VoordeelshopAddressDataFragment } }`,
+
+  BonusPeriods: `query BonusPeriods($date: String) { bonusPeriods(date: $date) { startDate endDate nextPeriodVisibleFrom actualWeek folders { id publicUrl coverUrl type } } }`,
+
+  FetchBonusCategories: `query FetchBonusCategories($input: PromotionSearchInput, $filterSet: CategoriesFilterSet, $periodStart: String, $periodEnd: String, $filterUnavailableProducts: Boolean = true , $states: [BonusSegmentState!] = null ) { bonusCategories(input: $input, filterSet: $filterSet) { id images { url height width } title untranslatedTitle type taxonomyId promotions { __typename ...BonusPromotionCardFragment } } }  fragment MoneyFragment on Money { amount }  fragment BonusProductCardFragment on Product { id hqId icons shopType category availability { productId isOrderable isVisible maxUnits availabilityLabel online { status } } priceV2(states: $states, periodStart: $periodStart, periodEnd: $periodEnd, filterUnavailableProducts: $filterUnavailableProducts, forcePromotionVisibility: true) { now { __typename ...MoneyFragment } was { __typename ...MoneyFragment } promotionLabel { type } discount { segmentId description type promotionType segmentType subtitle tieredOffer availability { startDate endDate description } productCount multipleItemPromotion activationStatus } } properties { code values } virtualBundleProducts { quantity } listPrice { amount currency } }  fragment BonusPromotionCardFragment on Promotion { id hqId title subtitle activationStatus category exampleText storeOnly productCount salesUnitSize webPath exceptionRule promotionType segmentType periodDescription periodStart periodEnd extraDescriptions redemptionCount rawPromotionLabelType rawPromotionLabels { actualCount amount count defaultDescription deliveryType freeCount mechanism percentage price unit } images { url title width height } price { now { __typename ...MoneyFragment } was { __typename ...MoneyFragment } label } product { __typename ...BonusProductCardFragment } isBasketDiscountCoupon couponSubType }`,
+
+  SearchRecipe: `query SearchRecipe($query: String, $filters: [RecipeSearchQueryFilter!], $sortBy: RecipeSearchSortOption, $priorityRecipeIds: [Int!], $boostFavoriteRecipeIds: [Int!], $recipeIds: [Int!], $ingredients: [String!], $start: Int, $pageSize: PageSize) { recipeSearchV2(size: $pageSize, start: $start, searchText: $query, filters: $filters, ingredients: $ingredients, recipeIds: $recipeIds, priorityRecipeIds: $priorityRecipeIds, boostFavoriteRecipeIds: $boostFavoriteRecipeIds, sortBy: $sortBy, includeAggregations: true) { recipe: result { __typename ...RecipeFragment } filtersGroups: filters { name label filters { label name count group selected } } page: page { total hasNextPage } correctedSearchTerm } }  fragment RecipeAuthorFragment on RecipeAuthor { origin { type hostName url } brand { name logo { url width height } supplier { name } } }  fragment RecipeFragment on RecipeSummary { id title slug alternateTitle diet courses publishedAt modifiedAt time { cook oven wait } rating { count average } images { rendition url width height } serving { number } nutrition { energy { name value unit } carbohydrates { name value unit } sugar { name value unit } sodium { name value unit } protein { name value unit } fat { name value unit } saturatedFat { name value unit } fibers { name value unit } } nutriScore author { __typename ...RecipeAuthorFragment } flags tags { key value } matchedIngredientsNumber }`,
+
+  FetchRecipeDetails: `query FetchRecipeDetails($recipeId: Int!) { recipe(id: $recipeId) { variants { __typename ...RecipeFragment } id title nutritions { energy { name value unit } carbohydrates { name value unit } sugar { name value unit } sodium { name value unit } protein { name unit value } fat { name value unit } saturatedFat { name value unit } fibers { name value unit } } nutriScore courses cookTime ovenTime waitTime rating { count average } ingredients { name { singular plural } id quantity quantityUnit { singular plural } text servingsScale curatedBonus } images { url width height rendition } description kitchenAppliances { name quantity scalable text } servings { number servingType min max scale isChangeable } tips { type value } tags { key value } preparation { steps summary } videos { preparation { __typename ...RecipeVideoFragment } secondaryPreparation { __typename ...RecipeVideoFragment } } author { __typename ...RecipeAuthorFragment } flags } }  fragment RecipeAuthorFragment on RecipeAuthor { origin { type hostName url } brand { name logo { url width height } supplier { name } } }  fragment RecipeFragment on RecipeSummary { id title slug alternateTitle diet courses publishedAt modifiedAt time { cook oven wait } rating { count average } images { rendition url width height } serving { number } nutrition { energy { name value unit } carbohydrates { name value unit } sugar { name value unit } sodium { name value unit } protein { name value unit } fat { name value unit } saturatedFat { name value unit } fibers { name value unit } } nutriScore author { __typename ...RecipeAuthorFragment } flags tags { key value } matchedIngredientsNumber }  fragment RecipeVideoFragment on RecipeVideo { id duration title images { thumbnail sd } streams { sd hd } slug description descriptionHtml category publication views href }`,
+
+  FetchFavoriteListsWithItems: `query FetchFavoriteListsWithItems { favoriteListV2(ids: []) { __typename ...FavoriteListWithItemsFragment } }  fragment FavoriteListFragment on FavoriteListV2 { id description totalSize imageUrl }  fragment FavoriteListWithItemsFragment on FavoriteListV2 { __typename ...FavoriteListFragment items { id productId } }`,
+
+  CreateFavoriteList: `mutation CreateFavoriteList($description: String!, $products: [FavoriteListProductMutation!]) { favoriteListAddV2(description: $description, products: $products) { status errorMessage result { __typename ...FavoriteListFragment } } }  fragment FavoriteListFragment on FavoriteListV2 { id description totalSize imageUrl }`,
+
+  AddProductToFavoriteList: `mutation AddProductToFavoriteList($id: String!, $itemIds: [FavoriteListProductMutation!]!) { favoriteListProductsAddV2(id: $id, products: $itemIds) { errorMessage status } }`,
+
+  DeleteProductFromFavoriteList: `mutation DeleteProductFromFavoriteList($id: String!, $itemIds: [String!]!) { favoriteListProductsDeleteV2(id: $id, itemIds: $itemIds) { errorMessage status } }`,
+
+  SearchStoreById: `query SearchStoreById($storeId: Int!) { storesInformation(id: $storeId) { __typename ...Store } }  fragment Store on Stores { id address { street houseNumber houseNumberExtra postalCode city countryCode } openingDays { date openingHour { openFrom openUntil } } geoLocation { latitude longitude } phone storeType services { code description shortDescription } }`,
 };
 
 function getToken() {
@@ -195,12 +294,6 @@ async function loggedFetch(label, url, opts) {
     return res;
   } catch (err) {
     const ms = Math.round(performance.now() - started);
-    // "Failed to fetch" / TypeError here means the browser/network rejected
-    // the request before any response came back — CORS block, extension/
-    // ad-blocker block, DNS failure, or offline. The message itself rarely
-    // says which; cross-check against the Network-tab guidance in the page
-    // banner, or try the same URL in a new tab to see if it's reachable at
-    // all (a GET will still show you *something*, even a CORS error page).
     debugLog(`${label} !! ${err.name}: ${err.message} (after ${ms}ms) — browser/network rejected the request before getting a response (CORS block, extension block, DNS, or offline)`);
     throw err;
   }
@@ -249,48 +342,313 @@ function refreshStatus() {
   document.getElementById("auth-status").textContent = getToken() ? "authenticated" : "not authenticated";
 }
 
+// ---------------------------------------------------------------------------
+// Small render helpers
+// ---------------------------------------------------------------------------
+function esc(s) {
+  if (s === null || s === undefined) return "";
+  return String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function money(m) {
+  if (m == null || m.amount == null) return null;
+  return "€" + Number(m.amount).toFixed(2);
+}
+function dl(label, value) {
+  if (value === null || value === undefined || value === "" || (Array.isArray(value) && !value.length)) return "";
+  return `<dt>${esc(label)}</dt><dd>${esc(Array.isArray(value) ? value.join(", ") : value)}</dd>`;
+}
+// Toggle a card's pinned (click-to-show-info) state, without firing when a
+// button inside the card was clicked.
+function makeCardClickable(el) {
+  el.addEventListener("click", (e) => {
+    if (e.target.closest("button")) return;
+    el.classList.toggle("pinned");
+  });
+}
+
+function renderProductCard(p) {
+  const li = document.createElement("li");
+  li.className = "card";
+  const img = p.imagePack?.medium?.url || "";
+  const now = money(p.priceV2?.now) ?? money(p.listPrice);
+  const was = money(p.priceV2?.was);
+  const promo = p.priceV2?.promotionLabel?.tiers?.[0]?.description || p.priceV2?.discount?.description;
+  const nutri = (p.nutritionalInfo || []).map((n) => `${n.type}: ${n.amount}${n.unit || ""}`);
+  li.innerHTML = `
+    ${img ? `<img src="${esc(img)}" alt="${esc(p.title)}" loading="lazy" />` : `<div style="height:100px;display:flex;align-items:center;justify-content:center;background:#fafafa;border-radius:4px;color:#aaa;font-size:.7rem;">no image</div>`}
+    <div class="title">${esc(p.title || "(untitled)")}</div>
+    <div class="sub">${esc(p.brand || "")}${p.brand && p.salesUnitSize ? " · " : ""}${esc(p.salesUnitSize || "")}</div>
+    <div class="price">${now || "—"}${was ? `<span class="was">${was}</span>` : ""}</div>
+    ${promo ? `<span class="badge">${esc(promo)}</span>` : ""}
+    ${p.availability?.online?.status && p.availability.online.status !== "AVAILABLE" ? `<span class="badge">${esc(p.availability.online.status)}</span>` : `<span class="badge ok">in stock</span>`}
+    <div class="info-panel">
+      <div class="ip-title">${esc(p.title || "")}</div>
+      <dl>
+        ${dl("Brand", p.brand)}
+        ${dl("Category", p.category)}
+        ${dl("Unit size", p.salesUnitSize)}
+        ${dl("Shop type", p.shopType)}
+        ${dl("Product id", p.id)}
+        ${dl("Icons", p.icons)}
+        ${dl("Taxonomies", (p.taxonomies || []).map((t) => t.id))}
+        ${dl("Availability", p.availability?.availabilityLabel)}
+        ${dl("Max units", p.availability?.maxUnits)}
+        ${dl("Discount", p.priceV2?.discount?.description)}
+        ${dl("Nutrition", nutri)}
+        ${dl("Sponsored", p.isSponsored ? "yes" : "")}
+      </dl>
+    </div>
+    <div class="card-actions">
+      <button type="button" data-action="basket">+ basket</button>
+      <button type="button" data-action="favorite" class="secondary">+ favorites</button>
+    </div>`;
+  makeCardClickable(li);
+  li.querySelector('[data-action="basket"]').addEventListener("click", async (e) => {
+    e.stopPropagation();
+    try {
+      // BasketMutation's field names aren't confirmed from the schema —
+      // {id, quantity} is the best-effort shape; the debug log will show the
+      // real rejection if this guess is wrong.
+      await runGraphQL("UpdateBasketItems", { items: [{ id: String(p.id), quantity: 1 }] });
+      alert(`Added "${p.title}" to basket (best-effort — check debug log if it didn't actually land).`);
+    } catch (err) { alert(err.message); }
+  });
+  li.querySelector('[data-action="favorite"]').addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const listId = prompt("Favorite list id to add to (see section 5 — fetch your lists first):");
+    if (!listId) return;
+    try {
+      // FavoriteListProductMutation's shape is also a best-effort guess.
+      await runGraphQL("AddProductToFavoriteList", { id: listId, itemIds: [{ productId: p.id }] });
+      alert("Added to favorites (best-effort — check debug log if rejected).");
+    } catch (err) { alert(err.message); }
+  });
+  return li;
+}
+
+function renderPromotionCard(promo) {
+  const li = document.createElement("li");
+  li.className = "card";
+  const img = promo.images?.[0]?.url || "";
+  const now = money(promo.price?.now);
+  const was = money(promo.price?.was);
+  li.innerHTML = `
+    ${img ? `<img src="${esc(img)}" alt="${esc(promo.title)}" loading="lazy" />` : ""}
+    <div class="title">${esc(promo.title || "(untitled)")}</div>
+    <div class="sub">${esc(promo.subtitle || "")}</div>
+    <div class="price">${now || promo.price?.label || "—"}${was ? `<span class="was">${was}</span>` : ""}</div>
+    ${promo.salesUnitSize ? `<span class="badge">${esc(promo.salesUnitSize)}</span>` : ""}
+    <div class="info-panel">
+      <div class="ip-title">${esc(promo.title || "")}</div>
+      <dl>
+        ${dl("Category", promo.category)}
+        ${dl("Valid", promo.periodDescription)}
+        ${dl("Example", promo.exampleText)}
+        ${dl("Product count", promo.productCount)}
+        ${dl("Store only", promo.storeOnly ? "yes" : "")}
+        ${dl("Promotion type", promo.promotionType)}
+        ${dl("Exception rule", promo.exceptionRule)}
+      </dl>
+    </div>`;
+  makeCardClickable(li);
+  return li;
+}
+
+function renderRecipeCard(r) {
+  const li = document.createElement("li");
+  li.className = "card";
+  const img = r.images?.[0]?.url || "";
+  const time = [r.time?.cook, r.time?.oven, r.time?.wait].filter(Boolean);
+  li.innerHTML = `
+    ${img ? `<img src="${esc(img)}" alt="${esc(r.title)}" loading="lazy" />` : ""}
+    <div class="title">${esc(r.title || "(untitled)")}</div>
+    <div class="sub">${esc((r.courses || []).join(", "))}</div>
+    ${r.rating?.average ? `<div class="price">★ ${r.rating.average.toFixed ? r.rating.average.toFixed(1) : r.rating.average} <span class="sub">(${r.rating.count})</span></div>` : ""}
+    <div class="info-panel">
+      <div class="ip-title">${esc(r.title || "")}</div>
+      <dl>
+        ${dl("Diet", r.diet)}
+        ${dl("Courses", r.courses)}
+        ${dl("Cook/oven/wait (min)", time)}
+        ${dl("Servings", r.serving?.number)}
+        ${dl("Nutri-Score", r.nutriScore)}
+        ${dl("Author/brand", r.author?.brand?.name)}
+        ${dl("Tags", (r.tags || []).map((t) => t.value))}
+      </dl>
+    </div>
+    <div class="card-actions">
+      <button type="button" data-action="detail" class="secondary">Full recipe</button>
+    </div>`;
+  makeCardClickable(li);
+  li.querySelector('[data-action="detail"]').addEventListener("click", async (e) => {
+    e.stopPropagation();
+    const out = document.getElementById("recipe-detail");
+    out.innerHTML = "<p>loading…</p>";
+    try {
+      const data = await runGraphQL("FetchRecipeDetails", { recipeId: Number(r.id) });
+      const rec = data?.recipe;
+      if (!rec) { out.textContent = "not found"; return; }
+      const ingredients = (rec.ingredients || [])
+        .map((i) => `<li>${esc(i.quantity ?? "")} ${esc(i.quantityUnit?.singular || "")} ${esc(i.name?.singular || i.text || "")}</li>`)
+        .join("");
+      const steps = (rec.preparation?.steps || [])
+        .map((s, idx) => `<li>${esc(typeof s === "string" ? s : s.value || JSON.stringify(s))}</li>`)
+        .join("");
+      out.innerHTML = `
+        <h3>${esc(rec.title)}</h3>
+        <p class="sub">Cook ${esc(rec.cookTime ?? "?")} min · Oven ${esc(rec.ovenTime ?? "?")} min · Nutri-Score ${esc(rec.nutriScore ?? "?")}</p>
+        <strong>Ingredients</strong>
+        <ul>${ingredients || "<li>(none parsed)</li>"}</ul>
+        <strong>Preparation</strong>
+        <ol>${steps || "<li>(none parsed)</li>"}</ol>`;
+    } catch (err) { out.textContent = "error: " + err.message; }
+  });
+  return li;
+}
+
+// ---------------------------------------------------------------------------
+// Auth
+// ---------------------------------------------------------------------------
 document.getElementById("btn-anonymous").addEventListener("click", async () => {
   try {
     setToken(await getAnonymousToken());
     refreshStatus();
   } catch (e) { alert(e.message); }
 });
-
 document.getElementById("btn-token").addEventListener("click", () => {
   const t = document.getElementById("token-input").value.trim();
   if (!t) return alert("Paste a token first.");
   setToken(t);
   refreshStatus();
 });
-
 document.getElementById("btn-logout").addEventListener("click", () => {
   setToken(null);
   refreshStatus();
 });
 
+// ---------------------------------------------------------------------------
+// Product search
+// ---------------------------------------------------------------------------
 document.getElementById("btn-search").addEventListener("click", async () => {
   const q = document.getElementById("search-input").value;
   const list = document.getElementById("search-results");
-  list.innerHTML = "loading…";
+  list.innerHTML = "<li class='sub'>loading…</li>";
   try {
-    // SearchProductsInput's real field list isn't fully confirmed from
-    // static analysis — "size" was a guess the live API rejected
-    // (VALIDATION_INVALID_TYPE_VARIABLE: unknown field). "query" alone is
-    // untested but is the most likely required field given the error only
-    // flagged "size". If this errors too, the debug log will show the exact
-    // rejected field/message again — tell me and I'll adjust further.
     const data = await runGraphQL("SearchProducts", { input: { query: q } });
     const products = data?.searchProducts?.products || [];
     list.innerHTML = "";
-    for (const p of products) {
-      const li = document.createElement("li");
-      li.textContent = `${p.title} — ${p.salesUnitSize || ""}`;
-      list.appendChild(li);
-    }
-    if (!products.length) list.textContent = "no results";
-  } catch (e) { list.textContent = "error: " + e.message; }
+    for (const p of products) list.appendChild(renderProductCard(p));
+    if (!products.length) list.innerHTML = "<li class='sub'>no results</li>";
+  } catch (e) { list.innerHTML = `<li class="sub">error: ${esc(e.message)}</li>`; }
 });
 
+// ---------------------------------------------------------------------------
+// Bonus / weekly offers
+// ---------------------------------------------------------------------------
+document.getElementById("btn-bonus").addEventListener("click", async () => {
+  const list = document.getElementById("bonus-results");
+  const periodEl = document.getElementById("bonus-period");
+  list.innerHTML = "<li class='sub'>loading…</li>";
+  try {
+    const period = await runGraphQL("BonusPeriods", {});
+    const bp = period?.bonusPeriods?.[0];
+    if (bp) periodEl.textContent = `week ${bp.actualWeek ?? "?"} (${bp.startDate ?? "?"} – ${bp.endDate ?? "?"})`;
+    const data = await runGraphQL("FetchBonusCategories", {
+      filterUnavailableProducts: true,
+      states: null,
+    });
+    const categories = data?.bonusCategories || [];
+    list.innerHTML = "";
+    const promos = categories.flatMap((c) => c.promotions || []);
+    for (const promo of promos.slice(0, 60)) list.appendChild(renderPromotionCard(promo));
+    if (!promos.length) list.innerHTML = "<li class='sub'>no offers parsed (fields may differ from the best-effort shape — check debug log)</li>";
+  } catch (e) { list.innerHTML = `<li class="sub">error: ${esc(e.message)}</li>`; }
+});
+
+// ---------------------------------------------------------------------------
+// Recipes
+// ---------------------------------------------------------------------------
+document.getElementById("btn-recipe-search").addEventListener("click", async () => {
+  const q = document.getElementById("recipe-input").value;
+  const list = document.getElementById("recipe-results");
+  document.getElementById("recipe-detail").innerHTML = "";
+  list.innerHTML = "<li class='sub'>loading…</li>";
+  try {
+    const data = await runGraphQL("SearchRecipe", { query: q, pageSize: 24, start: 0 });
+    const recipes = data?.recipeSearchV2?.recipe || [];
+    list.innerHTML = "";
+    for (const r of recipes) list.appendChild(renderRecipeCard(r));
+    if (!recipes.length) list.innerHTML = "<li class='sub'>no results</li>";
+  } catch (e) { list.innerHTML = `<li class="sub">error: ${esc(e.message)}</li>`; }
+});
+
+// ---------------------------------------------------------------------------
+// Favorite lists
+// ---------------------------------------------------------------------------
+function renderFavorites(lists) {
+  const out = document.getElementById("favorites-output");
+  if (!lists.length) { out.innerHTML = "<p class='sub'>no lists yet — create one above</p>"; return; }
+  out.innerHTML = "";
+  for (const l of lists) {
+    const d = document.createElement("details");
+    d.className = "item";
+    d.innerHTML = `<summary>${esc(l.description)} (${l.totalSize ?? (l.items || []).length} items)</summary>`;
+    const ul = document.createElement("ul");
+    for (const it of l.items || []) {
+      const li = document.createElement("li");
+      li.textContent = `product ${it.productId} (item id ${it.id}) `;
+      const btn = document.createElement("button");
+      btn.textContent = "remove";
+      btn.className = "danger";
+      btn.style.fontSize = ".65rem";
+      btn.addEventListener("click", async () => {
+        try {
+          await runGraphQL("DeleteProductFromFavoriteList", { id: l.id, itemIds: [String(it.id)] });
+          document.getElementById("btn-favorites").click();
+        } catch (e) { alert(e.message); }
+      });
+      li.appendChild(btn);
+      ul.appendChild(li);
+    }
+    d.appendChild(ul);
+    const addRow = document.createElement("div");
+    addRow.innerHTML = `<input type="text" placeholder="product id to add" style="width:140px" /> <button class="secondary" style="font-size:.7rem">add</button>`;
+    const input = addRow.querySelector("input");
+    addRow.querySelector("button").addEventListener("click", async () => {
+      const pid = Number(input.value);
+      if (!pid) return;
+      try {
+        // Best-effort shape, same as the search-card "add to favorites" action.
+        await runGraphQL("AddProductToFavoriteList", { id: l.id, itemIds: [{ productId: pid }] });
+        document.getElementById("btn-favorites").click();
+      } catch (e) { alert(e.message); }
+    });
+    d.appendChild(addRow);
+    out.appendChild(d);
+  }
+}
+document.getElementById("btn-favorites").addEventListener("click", async () => {
+  const out = document.getElementById("favorites-output");
+  out.innerHTML = "<p class='sub'>loading…</p>";
+  try {
+    const data = await runGraphQL("FetchFavoriteListsWithItems");
+    renderFavorites(data?.favoriteListV2 || []);
+  } catch (e) { out.innerHTML = `<p class="sub">error: ${esc(e.message)}</p>`; }
+});
+document.getElementById("btn-favorites-create").addEventListener("click", async () => {
+  const name = document.getElementById("new-list-name").value.trim();
+  if (!name) return alert("Name the list first.");
+  try {
+    await runGraphQL("CreateFavoriteList", { description: name, products: [] });
+    document.getElementById("new-list-name").value = "";
+    document.getElementById("btn-favorites").click();
+  } catch (e) { alert(e.message); }
+});
+
+// ---------------------------------------------------------------------------
+// Member / basket / orders (unchanged behaviour, just moved below the new
+// sections)
+// ---------------------------------------------------------------------------
 document.getElementById("btn-member").addEventListener("click", async () => {
   const out = document.getElementById("member-output");
   try { out.textContent = JSON.stringify(await runGraphQL("GetMember"), null, 2); }
@@ -317,14 +675,26 @@ document.getElementById("btn-orders").addEventListener("click", async () => {
   catch (e) { out.textContent = "error: " + e.message; }
 });
 
+// ---------------------------------------------------------------------------
+// Store lookup
+// ---------------------------------------------------------------------------
+document.getElementById("btn-store").addEventListener("click", async () => {
+  const id = Number(document.getElementById("store-id-input").value);
+  const out = document.getElementById("store-output");
+  if (!id) return alert("Enter a numeric store id.");
+  try { out.textContent = JSON.stringify(await runGraphQL("SearchStoreById", { storeId: id }), null, 2); }
+  catch (e) { out.textContent = "error: " + e.message; }
+});
+
+// ---------------------------------------------------------------------------
+// Debug log controls
+// ---------------------------------------------------------------------------
 document.getElementById("btn-copy-log").addEventListener("click", async () => {
   const text = debugLines.join("\n") || "(no requests yet)";
   try {
     await navigator.clipboard.writeText(text);
     alert("Log copied — paste it back.");
   } catch {
-    // clipboard API can be unavailable (older browsers, non-HTTPS); fall
-    // back to selecting the text so it can still be copied manually.
     const pre = document.getElementById("debug-output");
     const range = document.createRange();
     range.selectNodeContents(pre);
