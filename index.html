@@ -369,7 +369,10 @@ function makeCardClickable(el) {
 function renderProductCard(p) {
   const li = document.createElement("li");
   li.className = "card";
-  const img = p.imagePack?.medium?.url || "";
+  // imagePack(angles: [...]) returns an ARRAY (one entry per requested angle,
+  // each with its own `medium`), not a single object — confirmed live: the
+  // product grid rendered blank "no image" boxes until this was indexed.
+  const img = p.imagePack?.[0]?.medium?.url || "";
   const now = money(p.priceV2?.now) ?? money(p.listPrice);
   const was = money(p.priceV2?.was);
   const promo = p.priceV2?.promotionLabel?.tiers?.[0]?.description || p.priceV2?.discount?.description;
@@ -406,10 +409,9 @@ function renderProductCard(p) {
   li.querySelector('[data-action="basket"]').addEventListener("click", async (e) => {
     e.stopPropagation();
     try {
-      // BasketMutation's field names aren't confirmed from the schema —
-      // {id, quantity} is the best-effort shape; the debug log will show the
-      // real rejection if this guess is wrong.
-      await runGraphQL("UpdateBasketItems", { items: [{ id: String(p.id), quantity: 1 }] });
+      // BasketMutation's field names aren't confirmed from the schema, but
+      // the live API confirmed `id` must be an Int, not a String.
+      await runGraphQL("UpdateBasketItems", { items: [{ id: Number(p.id), quantity: 1 }] });
       alert(`Added "${p.title}" to basket (best-effort — check debug log if it didn't actually land).`);
     } catch (err) { alert(err.message); }
   });
